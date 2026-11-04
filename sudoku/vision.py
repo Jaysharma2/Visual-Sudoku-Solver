@@ -74,6 +74,7 @@ def homography_to_square(corners: np.ndarray, size: int = WARP_SIZE) -> np.ndarr
 
 def warp_grid(gray: np.ndarray, corners: np.ndarray, size: int = WARP_SIZE) -> tuple[np.ndarray, np.ndarray]:
     """Rectify the grid; returns (warped image, homography image -> square)."""
+    corners = order_corners(corners)
     h = homography_to_square(corners, size)
     side = np.mean(np.linalg.norm(np.roll(corners, -1, axis=0) - corners, axis=1))
     shrink = side / size
