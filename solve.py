@@ -1,5 +1,7 @@
+# Original 2024 script, kept for comparison. The maintained implementation is the `sudoku/` package
+# (`python -m sudoku --help`). Changes vs. the original: portable CLEAR, print the working `board`.
 import os
-CLEAR = 'cls' # For linux or mac, replace 'cls' with 'clear'
+CLEAR = 'cls' if os.name == 'nt' else 'clear'  # was hard-coded 'cls' (fails on Linux/macOS)
 
 # you can replace the digits from puzzle0 and solution0 to solve different puzzles. Check the puzzles.py and solutions.py files to understand better
 from puzzles import puzzle0 as puzzle
@@ -27,7 +29,7 @@ def solve(board):
             board[row][col] = i
             os.system(CLEAR)        #Comment this line if you don't want to see the solution to increase the speed
             print("\nSolution: \n") #Comment this line if you don't want to see the solution to increase the speed
-            print_sudoku(sudoku)    #Comment this line if you don't want to see the solution to increase the speed
+            print_sudoku(board)     #Comment this line if you don't want to see the solution to increase the speed
 
             if solve(board):
                 return True
