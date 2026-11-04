@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import sys
 import time
+from pathlib import Path
 
 from .naive import solve_naive
 from .render import ConsoleAnimator
@@ -72,6 +73,49 @@ def _solve_puzzle(args: argparse.Namespace) -> int:
     return 0
 
 
+def _solve_image(args: argparse.Namespace) -> int:
+    import cv2  # imported lazily so the solver CLI works without OpenCV
+
+    from .digits import DigitClassifier
+    from .vision import GridNotFoundError, overlay_solution, read_grid, save_debug
+
+    image = cv2.imread(args.image, cv2.IMREAD_COLOR)
+    if image is None:
+        print(f"cannot read image: {args.image}", file=sys.stderr)
+        return 3
+    classifier = DigitClassifier.load(args.model) if args.model else DigitClassifier.load()
+    try:
+        reading = read_grid(image, classifier)
+    except GridNotFoundError as exc:
+        print(f"no Sudoku grid found: {exc}", file=sys.stderr)
+        return 3
+    if args.debug_dir:
+        save_debug(reading, args.debug_dir)
+    print(f"Recognised grid ({sum(1 for d in reading.digits if d)} givens):\n{format_grid(reading.digits)}\n")
+    low = [i for i, (d, c) in enumerate(zip(reading.digits, reading.confidences, strict=True)) if d and c < 0.9]
+    if low:
+        cells = ", ".join(f"r{i // 9 + 1}c{i % 9 + 1}={reading.digits[i]}" for i in low)
+        print(f"Low-confidence digits (p < 0.9): {cells}")
+    try:
+        result = solve(reading.digits, max_nodes=args.max_nodes or 2_000_000)
+    except InvalidPuzzleError as exc:
+        print(f"recognised givens are contradictory (likely a misread digit): {exc}", file=sys.stderr)
+        return 1
+    except SearchLimitExceeded as exc:
+        print(f"recognised puzzle could not be solved within the node budget: {exc}", file=sys.stderr)
+        return 1
+    if result.solution is None:
+        print("recognised puzzle has no solution (likely a misread digit)", file=sys.stderr)
+        return 1
+    if result.status == "multiple":
+        print("Warning: recognised puzzle has several solutions (a digit may have been missed).", file=sys.stderr)
+    print(f"Solution ({result.status}):\n{format_grid(result.solution)}")
+    out = Path(args.out) if args.out else Path(args.image).with_suffix(".solved.png")
+    cv2.imwrite(str(out), overlay_solution(image, reading, result.solution))
+    print(f"\nOverlay written to {out}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
@@ -79,8 +123,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("give exactly one of IMAGE or --puzzle")
     if args.puzzle is not None:
         return _solve_puzzle(args)
-    parser.error("image input is not implemented yet")
-    return 2
+    return _solve_image(args)
 
 
 if __name__ == "__main__":
