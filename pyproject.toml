@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "visual-sudoku-solver"
+version = "0.2.0"
+description = "Sudoku solver (MRV + bitmask backtracking) with a console visualiser and an OpenCV photo-to-solution pipeline"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24,<3",
+    "opencv-python-headless>=4.8,<6",
+]
+
+[project.optional-dependencies]
+# Only needed to (re)train the digit model or to generate synthetic images.
+train = ["scikit-learn>=1.3,<2", "pillow>=10,<14"]
+dev = ["scikit-learn>=1.3,<2", "pillow>=10,<14", "pytest>=8,<10", "ruff>=0.6"]
+
+[tool.setuptools]
+packages = ["sudoku"]
+
+[tool.setuptools.package-data]
+sudoku = ["models/*.npz"]
+
+[tool.ruff]
+line-length = 120
+src = ["sudoku", "tests", "scripts"]
+# The original 2024 scripts are kept byte-for-byte close to their published form.
+extend-exclude = ["solve.py", "puzzles.py", "solutions.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["sudoku", "puzzles", "solutions"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-p no:cacheprovider"
