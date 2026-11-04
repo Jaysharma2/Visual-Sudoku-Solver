@@ -135,7 +135,7 @@ def test_overlay_accepts_grayscale(photos, classifier):
 def test_cli_image_mode(tmp_path, photos, capsys):
     src = tmp_path / "grid.png"
     cv2.imwrite(str(src), photos[0].image)
-    out = tmp_path / "solved.png"
+    out = tmp_path / "new_dir" / "solved.png"  # parent directory is created
     assert main([str(src), "--out", str(out), "--debug-dir", str(tmp_path / "dbg")]) == 0
     assert "Solution (unique)" in capsys.readouterr().out
     assert cv2.imread(str(out)).shape == photos[0].image.shape

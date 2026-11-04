@@ -111,7 +111,10 @@ def _solve_image(args: argparse.Namespace) -> int:
         print("Warning: recognised puzzle has several solutions (a digit may have been missed).", file=sys.stderr)
     print(f"Solution ({result.status}):\n{format_grid(result.solution)}")
     out = Path(args.out) if args.out else Path(args.image).with_suffix(".solved.png")
-    cv2.imwrite(str(out), overlay_solution(image, reading, result.solution))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if not cv2.imwrite(str(out), overlay_solution(image, reading, result.solution)):
+        print(f"cannot write {out}", file=sys.stderr)
+        return 3
     print(f"\nOverlay written to {out}")
     return 0
 
