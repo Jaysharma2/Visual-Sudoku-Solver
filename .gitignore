@@ -1,0 +1,17 @@
+# Python caches / build artefacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Virtual environments
+.venv/
+venv/
+
+# Local outputs (synthetic evaluation images, debug dumps, solved overlays)
+outputs/
+*.solved.png
