@@ -108,6 +108,16 @@ def test_end_to_end_on_synthetic_photos(photos, classifier):
     assert solved >= len(photos) - 1
 
 
+@pytest.mark.parametrize("turn", [cv2.ROTATE_90_CLOCKWISE, cv2.ROTATE_180, cv2.ROTATE_90_COUNTERCLOCKWISE])
+def test_grid_turned_by_quarter_turns_is_read_upright(photos, classifier, turn):
+    # Corner ordering assumes a roughly upright grid; the orientation check must undo quarter turns.
+    photo = photos[0]
+    turned = read_grid(cv2.rotate(photo.image, turn), classifier)
+    assert "".join(map(str, turned.digits)) == photo.puzzle
+    without_fix = read_grid(cv2.rotate(photo.image, turn), classifier, fix_orientation=False)
+    assert "".join(map(str, without_fix.digits)) != photo.puzzle
+
+
 def test_overlay_draws_only_inside_empty_cells(photos, classifier):
     photo = photos[1]
     reading = read_grid(photo.image, classifier)

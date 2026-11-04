@@ -23,7 +23,7 @@ import numpy as np
 from .digits import DEFAULT_MODEL, DigitClassifier
 from .solver import InvalidPuzzleError, solve
 from .synth import list_fonts, make_grid_photo
-from .vision import GridNotFoundError, order_corners, overlay_solution, read_grid
+from .vision import GridNotFoundError, overlay_solution, read_grid
 
 
 def evaluate(
@@ -50,7 +50,9 @@ def evaluate(
         if reading is None:
             row.update(detected=False, cells_correct=0, grid_correct=False, status="no grid", solved_correctly=False)
         else:
-            err = np.linalg.norm(order_corners(reading.corners) - photo.corners, axis=1).max()
+            # corners are compared in the grid's own TL, TR, BR, BL order, so a grid read in the wrong
+            # orientation counts as a detection error
+            err = np.linalg.norm(reading.corners - photo.corners, axis=1).max()
             correct = sum(a == b for a, b in zip(reading.digits, truth, strict=True))
             try:
                 result = solve(reading.digits, max_nodes=200_000)
@@ -90,6 +92,7 @@ def evaluate(
         "max_rotation_deg": max_rotation,
         "max_perspective": max_perspective,
         "grid_detection_rate": len(det) / n,  # a grid-like quadrilateral was returned
+        # right grid, right orientation, every corner within 10 px
         "correct_grid_detection_rate": sum(r.get("max_corner_error_px", np.inf) <= 10 for r in rows) / n,
         "corner_error_px_median": float(np.median([r["max_corner_error_px"] for r in det])) if det else None,
         "corner_error_px_max": float(np.max([r["max_corner_error_px"] for r in det])) if det else None,

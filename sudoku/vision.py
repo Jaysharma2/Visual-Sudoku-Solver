@@ -13,8 +13,9 @@ Steps (see README for the measured accuracy on synthetic images):
 5. the solved digits are drawn on a blank 450x450 canvas and warped back with the *inverse*
    homography, then alpha-blended onto the original image.
 
-Assumptions/limits: a flat (planar) grid that is the largest grid-like quadrilateral in the image and is
-rotated by less than 45 degrees (larger rotations are read in a rotated orientation).
+Assumptions/limits: a flat (planar) grid; the best-scoring grid-like quadrilateral is taken as the puzzle.
+Corners are ordered for a roughly upright grid; a grid that comes out turned by quarter turns is detected
+from the classifier's confidence over the four orientations (``read_grid(fix_orientation=True)``).
 """
 
 from __future__ import annotations
@@ -68,13 +69,16 @@ def order_corners(points: np.ndarray) -> np.ndarray:
 
 
 def homography_to_square(corners: np.ndarray, size: int = WARP_SIZE) -> np.ndarray:
+    """Homography mapping ``corners`` (in the order TL, TR, BR, BL of the *output*) to a size x size square.
+
+    The corners are used in the given order (not re-sorted), so a cyclically shifted order rotates the output.
+    """
     dst = np.array([[0, 0], [size, 0], [size, size], [0, size]], np.float32)
-    return cv2.getPerspectiveTransform(order_corners(corners), dst)
+    return cv2.getPerspectiveTransform(np.asarray(corners, np.float32).reshape(4, 2), dst)
 
 
 def warp_grid(gray: np.ndarray, corners: np.ndarray, size: int = WARP_SIZE) -> tuple[np.ndarray, np.ndarray]:
-    """Rectify the grid; returns (warped image, homography image -> square)."""
-    corners = order_corners(corners)
+    """Rectify the grid (corners in cyclic order, see :func:`homography_to_square`); returns (warped, homography)."""
     h = homography_to_square(corners, size)
     side = np.mean(np.linalg.norm(np.roll(corners, -1, axis=0) - corners, axis=1))
     shrink = side / size
@@ -135,16 +139,47 @@ def find_grid_corners(
     return (best / scale).astype(np.float32)
 
 
-def read_grid(image: np.ndarray, classifier: DigitClassifier | None = None) -> GridReading:
-    """Detect, rectify and read the grid. Raises :class:`GridNotFoundError`."""
-    classifier = classifier or DigitClassifier.load()
-    corners = find_grid_corners(image)
-    warped, h = warp_grid(to_gray(image), corners)
-    cells = [
+def _read_cells(warped: np.ndarray) -> list[np.ndarray | None]:
+    return [
         extract_digit(warped[r * CELL : (r + 1) * CELL, c * CELL : (c + 1) * CELL]) for r in range(9) for c in range(9)
     ]
-    digits, conf = [0] * 81, [1.0] * 81
+
+
+def orientation_scores(digit_images: np.ndarray, classifier: DigitClassifier) -> list[float]:
+    """Mean log-probability of the predicted digits when the grid is turned by k = 0..3 quarter turns (CCW)."""
+    scores = []
+    for k in range(4):
+        _, conf = classifier.predict(np.rot90(digit_images, k, axes=(1, 2)))
+        scores.append(float(np.log(np.clip(conf, 1e-6, 1.0)).mean()))
+    return scores
+
+
+def read_grid(
+    image: np.ndarray, classifier: DigitClassifier | None = None, fix_orientation: bool = True
+) -> GridReading:  # fmt: skip
+    """Detect, rectify and read the grid. Raises :class:`GridNotFoundError`.
+
+    Corner ordering assumes the grid is roughly upright; with strong rotation plus perspective the grid can
+    come out turned by 90/180/270 degrees. With ``fix_orientation`` the classifier's confidence is
+    compared for the four quarter turns and, if a turn is clearly more confident (mean log-probability
+    higher by more than 0.05), the corners are re-ordered and the grid is read again.
+    """
+    classifier = classifier or DigitClassifier.load()
+    gray = to_gray(image)
+    corners = find_grid_corners(image)
+    warped, h = warp_grid(gray, corners)
+    cells = _read_cells(warped)
     idx = [i for i, d in enumerate(cells) if d is not None]
+    if fix_orientation and idx:
+        scores = orientation_scores(np.stack([cells[i] for i in idx]), classifier)
+        k = int(np.argmax(scores))
+        if k and scores[k] - scores[0] > 0.05:
+            # np.rot90(warped, k) moves the warped corner with index k to the top-left
+            corners = np.roll(corners, -k, axis=0)
+            warped, h = warp_grid(gray, corners)
+            cells = _read_cells(warped)
+            idx = [i for i, d in enumerate(cells) if d is not None]
+    digits, conf = [0] * 81, [1.0] * 81
     if idx:
         pred, p = classifier.predict(np.stack([cells[i] for i in idx]))
         for i, d, c in zip(idx, pred, p, strict=True):
